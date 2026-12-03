@@ -354,3 +354,9 @@ lobbysystem:
 bungeesystem:
   clantag: true                  # Clantag hinter dem Namen (Tab & über dem Kopf)
   clantag-format: ' &8[&e{tag}&8]'
+
+# ── Tab pro Runde ───────────────────────────────────────────────
+# true = jede Runde/Lobby hat ihre eigene Tabliste: Spieler anderer Runden sind unsichtbar,
+# Join-/Leave-Nachrichten sehen nur Spieler derselben Runde. Staff im Mod-Modus sieht alle.
+tab:
+  per-game: true

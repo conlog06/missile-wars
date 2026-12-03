@@ -22,6 +22,11 @@ Alte Clients (1.8 / 1.12) kommen per **ViaVersion + ViaBackwards** auf den Serve
 
 Die Raketen werden vom Plugin bewegt (wie Flugmaschinen, aber ohne echtes Redstone) – das läuft stabil, ohne Lag und unabhängig von Redstone-Änderungen in neuen Versionen.
 
+## 2.13.1 – Tab pro Runde
+- Jede Runde/Lobby hat ihre **eigene Tabliste** – Spieler aus anderen Runden sieht man weder im Tab noch in der Welt (`tab.per-game`).
+- **Join-/Leave-Nachrichten** gehen nur an Spieler derselben Runde.
+- Staff im Mod-Modus sieht weiterhin alle; Vanish funktioniert wie gehabt.
+
 ## Neu in 2.13.0 – Elo-Ranking & Party-Teams
 - **Elo-Ranking:** Start 1000, nach jeder Runde ± je nach Stärke des Gegnerteams. Ränge Bronze → Silber → Gold → Platin → Diamant → Meister → Champion,
   Rangaufstieg wird angesagt, farbiges ◆ im Chat (Hover = Rang & Elo). `/mw top elo`, `/mw stats`, Hologramme mit `elo`. Wird ans LobbySystem übertragen (Profil & Bestenliste)

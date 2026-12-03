@@ -103,11 +103,11 @@ public final class StaffMode implements Listener {
     private void setVanish(Player p, boolean on) {
         if (on) vanished.add(p.getUniqueId());
         else vanished.remove(p.getUniqueId());
-        for (Player o : Bukkit.getOnlinePlayers()) {
-            if (o.equals(p)) continue;
-            if (on && !o.hasPermission("missilewars.mod")) o.hidePlayer(plugin, p);
-            else o.showPlayer(plugin, p);
-        }
+        plugin.games().refreshVisibility(p);   // Vanish + Tab pro Runde zentral
+    }
+
+    public boolean isVanished(Player p) {
+        return vanished.contains(p.getUniqueId());
     }
 
     // ── Werkzeuge ────────────────────────────────────────────────────
@@ -235,12 +235,7 @@ public final class StaffMode implements Listener {
 
     @EventHandler
     public void onJoin(PlayerJoinEvent e) {
-        Player p = e.getPlayer();
-        if (p.hasPermission("missilewars.mod")) return;
-        for (UUID id : vanished) {
-            Player s = Bukkit.getPlayer(id);
-            if (s != null) p.hidePlayer(plugin, s);
-        }
+        plugin.games().refreshVisibility(e.getPlayer());
     }
 
     @EventHandler

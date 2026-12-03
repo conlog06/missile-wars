@@ -11,6 +11,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -128,15 +129,55 @@ public final class GameManager {
 
     void bind(Player p, Game g) {
         byPlayer.put(p.getUniqueId(), g);
+        refreshVisibility(p);
     }
 
     void unbind(Player p) {
         byPlayer.remove(p.getUniqueId());
+        refreshVisibility(p);
+    }
+
+    // ── Tab & Sichtbarkeit pro Runde ─────────────────────────────────
+
+    /** tab.per-game: Spieler sehen (Tab + Welt) nur Spieler derselben Runde; ohne Runde nur andere ohne Runde. */
+    public boolean perGameTab() {
+        return plugin.getConfig().getBoolean("tab.per-game", true);
+    }
+
+    /** Darf viewer den target sehen? (Vanish + Runden-Trennung) */
+    public boolean shouldSee(Player viewer, Player target) {
+        if (viewer.equals(target)) return true;
+        if (plugin.staff() != null && plugin.staff().isVanished(target) && !viewer.hasPermission("missilewars.mod")) return false;
+        if (!perGameTab()) return true;
+        if (plugin.staff() != null && plugin.staff().isStaff(viewer)) return true;   // Mod-Modus sieht alle
+        return byPlayer.get(viewer.getUniqueId()) == byPlayer.get(target.getUniqueId());
+    }
+
+    private void apply(Player viewer, Player target) {
+        if (shouldSee(viewer, target)) viewer.showPlayer(plugin, target);
+        else viewer.hidePlayer(plugin, target);
+    }
+
+    /** Sichtbarkeit von p für alle und aller für p neu setzen. */
+    public void refreshVisibility(Player p) {
+        if (!p.isOnline()) return;
+        for (Player o : Bukkit.getOnlinePlayers()) {
+            if (o.equals(p)) continue;
+            apply(o, p);
+            apply(p, o);
+        }
     }
 
     void remove(Game g) {
         games.values().remove(g);
+        List<Player> freed = new ArrayList<>();
+        for (Map.Entry<UUID, Game> en : byPlayer.entrySet()) {
+            if (en.getValue() != g) continue;
+            Player p = Bukkit.getPlayer(en.getKey());
+            if (p != null) freed.add(p);
+        }
         byPlayer.values().removeIf(x -> x == g);
+        for (Player p : freed) refreshVisibility(p);
         if (plugin.isEnabled()) Bukkit.getScheduler().runTaskLater(plugin, this::ensureOpenLobby, 40L);
     }
 
