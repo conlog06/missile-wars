@@ -387,7 +387,14 @@ private:
 
 # ── Eigene Raketen (/editor) ────────────────────────────────────
 custom-missiles:
-  max-blocks: 45
+  max-blocks: 45           # Standard für alle Spieler
+  # Mehr Blöcke nach Rang: Permission missilewars.editor.<stufe> → Block-Limit (höchstes gilt).
+  # Der Bauraum wächst mit: bis 60 = 5×5×14, bis 150 = 7×7×20, bis 300 = 9×9×26, darüber 11×11×32.
+  rank-limits:
+    vip: 100
+    premium: 250
+    max: 500
+  join-after-exit: true    # nach dem Verlassen des Editors automatisch in eine Runde
   # max-tnt: 12            # Standard = so viel TNT wie die stärkste eingebaute Rakete
   chance: 25               # % Chance pro Item-Verteilung, die eigene aktive Rakete zu bekommen
   public-rounds: false     # auch in öffentlichen Runden erlauben (sonst nur private Runden)

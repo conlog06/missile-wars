@@ -58,7 +58,23 @@ public final class CustomMissiles implements Listener {
     public static final String WORLD = "mw_editor";
     public static final int SLOTS = 3;
     // Bauraum relativ zum Platz-Ursprung: x -2..2 (seitlich), y 0..4 (hoch), z 0..13 (nach vorne = Süden)
-    private static final int HALF_W = 2, HEIGHT = 5, LENGTH = 14, BASE_Y = 100, SPACING = 48;
+    private static final int BASE_Y = 100, SPACING = 48;
+    /** Bauraum: halbe Breite, Höhe, Länge – wächst mit dem Block-Limit des Rangs. */
+    record Box(int halfW, int height, int length) {}
+    private static final Box MAX_BOX = new Box(5, 11, 32);
+
+    static Box boxFor(int limit) {
+        if (limit <= 60) return new Box(2, 5, 14);
+        if (limit <= 150) return new Box(3, 7, 20);
+        if (limit <= 300) return new Box(4, 9, 26);
+        return MAX_BOX;
+    }
+
+    private final Map<UUID, Box> boxes = new HashMap<>();
+
+    private Box box(Player p) {
+        return boxes.computeIfAbsent(p.getUniqueId(), id -> boxFor(maxBlocks(p)));
+    }
 
     /** Erlaubte Bauteile (weiße Terrakotta = wird zur Teamfarbe). */
     public static final Set<Material> PALETTE = EnumSet.of(Material.OBSERVER, Material.STICKY_PISTON, Material.PISTON,
@@ -87,6 +103,18 @@ public final class CustomMissiles implements Listener {
 
     public int maxBlocks() {
         return Math.max(4, plugin.getConfig().getInt("custom-missiles.max-blocks", 45));
+    }
+
+    /** Block-Limit nach Rang: höchste Permission missilewars.editor.<stufe> aus custom-missiles.rank-limits. */
+    public int maxBlocks(Player p) {
+        int max = maxBlocks();
+        org.bukkit.configuration.ConfigurationSection sec = plugin.getConfig().getConfigurationSection("custom-missiles.rank-limits");
+        if (sec != null) {
+            for (String k : sec.getKeys(false)) {
+                if (p.hasPermission("missilewars.editor." + k)) max = Math.max(max, sec.getInt(k));
+            }
+        }
+        return Math.min(max, 2000);
     }
 
     /** Standard: so viel TNT wie die stärkste eingebaute Rakete. */
@@ -223,6 +251,7 @@ public final class CustomMissiles implements Listener {
         if (g != null) g.leave(p, false);
         int plot = freePlot();
         plots.put(p.getUniqueId(), plot);
+        boxes.put(p.getUniqueId(), boxFor(maxBlocks(p)));   // Rang kann sich geändert haben
         snapshots.put(p.getUniqueId(), PlayerSnapshot.capture(p));
         Location o = origin(w, plot);
         buildPlot(o, p);
@@ -237,25 +266,29 @@ public final class CustomMissiles implements Listener {
         int active = activeSlot(p);
         if (active > 0 && design(p, active) != null) load(p, active);
         Msg.send(p, "<pri>Raketen-Editor: <mut>Bau im weißen Feld. Vorne = gelbe Seite (Flugrichtung). "
-                + "<dim>Max " + maxBlocks() + " Blöcke, " + maxTnt() + " TNT, mind. 1 Antrieb (Observer/Kolben).");
+                + "<dim>Max " + maxBlocks(p) + " Blöcke, " + maxTnt() + " TNT, mind. 1 Antrieb (Observer/Kolben).");
         Msg.send(p, "<mut>Weiße Terrakotta wird zur Teamfarbe. <txt>Netherstern <mut>= Speichern/Laden/Verlassen.");
     }
 
     private void buildPlot(Location o, Player p) {
         World w = o.getWorld();
+        Box bx = box(p);
         int ox = o.getBlockX(), oz = o.getBlockZ();
-        for (int x = -HALF_W - 3; x <= HALF_W + 3; x++) {
-            for (int z = -3; z <= LENGTH + 2; z++) {
-                boolean inBox = Math.abs(x) <= HALF_W && z >= 0 && z < LENGTH;
-                Material m = inBox ? Material.WHITE_CONCRETE : z >= LENGTH ? Material.YELLOW_CONCRETE : Material.GRAY_CONCRETE;
+        // ganze Fläche (größter Bauraum) neu legen, damit kein alter Boden übrig bleibt
+        for (int x = -MAX_BOX.halfW() - 3; x <= MAX_BOX.halfW() + 3; x++) {
+            for (int z = -3; z <= MAX_BOX.length() + 3; z++) {
+                boolean inBox = Math.abs(x) <= bx.halfW() && z >= 0 && z < bx.length();
+                boolean front = Math.abs(x) <= bx.halfW() + 3 && z >= bx.length() && z <= bx.length() + 2;
+                boolean ring = Math.abs(x) <= bx.halfW() + 3 && z >= -3 && z <= bx.length() + 2;
+                Material m = inBox ? Material.WHITE_CONCRETE : front ? Material.YELLOW_CONCRETE : ring ? Material.GRAY_CONCRETE : Material.AIR;
                 w.getBlockAt(ox + x, BASE_Y - 1, oz + z).setType(m, false);
             }
         }
         clearBox(o);
         removeLabels(p);
         List<Entity> ls = new ArrayList<>();
-        ls.add(label(new Location(w, ox + 0.5, BASE_Y + HEIGHT + 0.8, oz + LENGTH + 1.5), "<acc><bold>▼ VORNE</bold> <mut>(Flugrichtung)"));
-        ls.add(label(new Location(w, ox + 0.5, BASE_Y + HEIGHT + 0.8, oz - 1.5), "<mut>Heck <dim>(Antrieb)"));
+        ls.add(label(new Location(w, ox + 0.5, BASE_Y + bx.height() + 0.8, oz + bx.length() + 1.5), "<acc><bold>▼ VORNE</bold> <mut>(Flugrichtung)"));
+        ls.add(label(new Location(w, ox + 0.5, BASE_Y + bx.height() + 0.8, oz - 1.5), "<mut>Heck <dim>(Antrieb)"));
         labels.put(p.getUniqueId(), ls);
     }
 
@@ -276,14 +309,15 @@ public final class CustomMissiles implements Listener {
         Integer plot = plots.get(p.getUniqueId());
         if (plot == null || !b.getWorld().getName().equals(WORLD)) return false;
         int lx = b.getX() - plot * SPACING, ly = b.getY() - BASE_Y, lz = b.getZ();
-        return Math.abs(lx) <= HALF_W && ly >= 0 && ly < HEIGHT && lz >= 0 && lz < LENGTH;
+        Box bx = box(p);
+        return Math.abs(lx) <= bx.halfW() && ly >= 0 && ly < bx.height() && lz >= 0 && lz < bx.length();
     }
 
     private void clearBox(Location o) {
         World w = o.getWorld();
-        for (int x = -HALF_W; x <= HALF_W; x++)
-            for (int y = 0; y < HEIGHT; y++)
-                for (int z = 0; z < LENGTH; z++) w.getBlockAt(o.getBlockX() + x, BASE_Y + y, o.getBlockZ() + z).setType(Material.AIR, false);
+        for (int x = -MAX_BOX.halfW(); x <= MAX_BOX.halfW(); x++)
+            for (int y = 0; y < MAX_BOX.height(); y++)
+                for (int z = 0; z < MAX_BOX.length(); z++) w.getBlockAt(o.getBlockX() + x, BASE_Y + y, o.getBlockZ() + z).setType(Material.AIR, false);
     }
 
     /** Bauraum einlesen und prüfen. Fehlertext oder null. */
@@ -291,9 +325,10 @@ public final class CustomMissiles implements Listener {
         Location o = origin(world(), plots.get(p.getUniqueId()));
         int minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
         List<MissileType.Part> raw = new ArrayList<>();
-        for (int x = -HALF_W; x <= HALF_W; x++)
-            for (int y = 0; y < HEIGHT; y++)
-                for (int z = 0; z < LENGTH; z++) {
+        Box bx = box(p);
+        for (int x = -bx.halfW(); x <= bx.halfW(); x++)
+            for (int y = 0; y < bx.height(); y++)
+                for (int z = 0; z < bx.length(); z++) {
                     Block b = o.getWorld().getBlockAt(o.getBlockX() + x, BASE_Y + y, o.getBlockZ() + z);
                     if (b.getType().isAir()) continue;
                     if (!PALETTE.contains(b.getType())) return "Nicht erlaubter Block: " + b.getType().name().toLowerCase();
@@ -307,7 +342,7 @@ public final class CustomMissiles implements Listener {
         long tnt = raw.stream().filter(MissileType.Part::isTnt).count();
         if (tnt == 0) return "Mindestens 1 TNT nötig.";
         if (raw.stream().noneMatch(pt -> ENGINE.contains(pt.material()))) return "Mindestens 1 Antrieb nötig (Observer oder Kolben).";
-        if (raw.size() > maxBlocks()) return "Zu viele Blöcke: " + raw.size() + "/" + maxBlocks();
+        if (raw.size() > maxBlocks(p)) return "Zu viele Blöcke: " + raw.size() + "/" + maxBlocks(p) + " <dim>(höherer Rang = mehr Blöcke)";
         if (tnt > maxTnt()) return "Zu viel TNT: " + tnt + "/" + maxTnt();
         for (MissileType.Part pt : raw) out.add(new MissileType.Part(pt.x(), pt.y() - minY, pt.z() - minZ, pt.material(), pt.facing()));
         return null;
@@ -340,7 +375,8 @@ public final class CustomMissiles implements Listener {
         Location o = origin(world(), plots.get(p.getUniqueId()));
         clearBox(o);
         for (MissileType.Part pt : d.parts()) {
-            if (Math.abs(pt.x()) > HALF_W || pt.y() >= HEIGHT || pt.z() >= LENGTH) continue;
+            Box bx = box(p);
+            if (Math.abs(pt.x()) > bx.halfW() || pt.y() >= bx.height() || pt.z() >= bx.length()) continue;
             Block b = o.getWorld().getBlockAt(o.getBlockX() + pt.x(), BASE_Y + pt.y(), o.getBlockZ() + pt.z());
             BlockData data = pt.material().createBlockData();
             if (pt.facing() != null && data instanceof Directional dir && dir.getFaces().contains(pt.facing())) dir.setFacing(pt.facing());
@@ -378,9 +414,16 @@ public final class CustomMissiles implements Listener {
         removeLabels(p);
         World w = Bukkit.getWorld(WORLD);
         if (w != null) clearBox(origin(w, plot));
+        boxes.remove(p.getUniqueId());
         PlayerSnapshot snap = snapshots.remove(p.getUniqueId());
         if (snap != null) snap.restore(p, plugin.lobby());
         else p.setGameMode(GameMode.ADVENTURE);
+        // danach direkt wieder in eine Runde (nicht beim Verlassen des Servers)
+        if (p.isOnline() && plugin.isEnabled() && plugin.getConfig().getBoolean("custom-missiles.join-after-exit", true)) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (p.isOnline() && !inEditor(p) && plugin.games().get(p) == null) plugin.games().quickJoin(p, null, false);
+            }, 5L);
+        }
     }
 
     public void exitAll() {

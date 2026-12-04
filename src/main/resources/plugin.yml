@@ -29,6 +29,16 @@ permissions:
     default: false
     children:
       missilewars.private: true
+      missilewars.editor.vip: true
+  missilewars.editor.vip:
+    description: Raketen-Editor – 100 Blöcke
+    default: false
+  missilewars.editor.premium:
+    description: Raketen-Editor – 250 Blöcke
+    default: false
+  missilewars.editor.max:
+    description: Raketen-Editor – 500 Blöcke
+    default: op
   missilewars.private:
     description: Private Runden mit Code erstellen (/privat)
     default: op
