@@ -161,6 +161,7 @@ public final class LobbyBridge {
         if (plugin.games() == null) return;
         List<Object[]> rows = new ArrayList<>();
         for (Game g : plugin.games().all()) {
+            if (g.isPrivate()) continue;   // private Runden nur per Code
             String state = switch (g.state()) {
                 case WAITING -> "WAITING";
                 case COUNTDOWN -> "COUNTDOWN";
