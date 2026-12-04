@@ -3,7 +3,7 @@ version: ${project.version}
 main: de.crafterteam.missilewars.MissileWarsPlugin
 api-version: '26.3'
 author: Constantin
-softdepend: [LuckPerms]
+softdepend: [LuckPerms, PlaceholderAPI]
 # MySQL-Treiber wird von Paper beim ersten Start automatisch geladen (nur für storage.type: mysql nötig)
 libraries:
   - com.mysql:mysql-connector-j:9.1.0
@@ -27,3 +27,8 @@ permissions:
   missilewars.vip:
     description: VIP – mehr Coins (vip.coin-multiplier) und doppelte Tagesbelohnung
     default: false
+    children:
+      missilewars.private: true
+  missilewars.private:
+    description: Private Runden mit Code erstellen (/privat)
+    default: op

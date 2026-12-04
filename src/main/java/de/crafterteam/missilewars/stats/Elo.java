@@ -72,6 +72,7 @@ public final class Elo {
     }
 
     private static int change(MissileWarsPlugin plugin, Player p, double opponent, double score, double k) {
+        if (plugin.season() != null) plugin.season().check(p);   // erst Saisonwechsel abrechnen
         StatsManager.Entry e = plugin.stats().entry(p);
         int own = rating(plugin, e);
         double expected = 1.0 / (1.0 + Math.pow(10, (opponent - own) / 400.0));
@@ -79,6 +80,7 @@ public final class Elo {
         if (score > 0 && delta < 1) delta = 1;   // ein Sieg bringt immer etwas
         int next = Math.max(100, own + delta);
         plugin.stats().set(p, StatsManager.Stat.ELO, next);
+        if (plugin.season() != null) plugin.season().trackPeak(p);
         return next - own;
     }
 }

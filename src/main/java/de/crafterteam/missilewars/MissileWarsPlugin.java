@@ -35,6 +35,8 @@ public final class MissileWarsPlugin extends JavaPlugin {
     private de.crafterteam.missilewars.shop.Shop shop;
     private de.crafterteam.missilewars.stats.Progression progression;
     private de.crafterteam.missilewars.staff.StaffMode staff;
+    private de.crafterteam.missilewars.stats.Season season;
+    private de.crafterteam.missilewars.missile.CustomMissiles customMissiles;
 
     @Override
     public void onEnable() {
@@ -73,6 +75,16 @@ public final class MissileWarsPlugin extends JavaPlugin {
             getLogger().info("Config migriert: 2 Lobbys, Timer ab 4 Spielern (60 s), AFK-Hinweis nach 5 min.");
         }
         getConfig().options().copyDefaults(true);   // neue Optionen in alte config.yml übernehmen
+        // neue Kurzbefehle in bestehende Listen aufnehmen (copyDefaults ergänzt keine Listen)
+        List<String> sc = new java.util.ArrayList<>(getConfig().getStringList("shortcuts.commands"));
+        boolean scChanged = false;
+        for (String add : List.of("privat", "editor", "saison")) {
+            if (!sc.isEmpty() && !sc.contains(add)) {
+                sc.add(add);
+                scChanged = true;
+            }
+        }
+        if (scChanged) getConfig().set("shortcuts.commands", sc);
         saveConfig();
         maps = new MapManager(this);
         games = new GameManager(this);
@@ -91,6 +103,9 @@ public final class MissileWarsPlugin extends JavaPlugin {
         shop = new de.crafterteam.missilewars.shop.Shop(this);
         progression = new de.crafterteam.missilewars.stats.Progression(this);
         staff = new de.crafterteam.missilewars.staff.StaffMode(this);
+        season = new de.crafterteam.missilewars.stats.Season(this);
+        customMissiles = new de.crafterteam.missilewars.missile.CustomMissiles(this);
+        getServer().getPluginManager().registerEvents(customMissiles, this);
         getServer().getPluginManager().registerEvents(staff, this);
         maps.load();
         stats.load();
@@ -113,6 +128,11 @@ public final class MissileWarsPlugin extends JavaPlugin {
             public void onJoin(org.bukkit.event.player.PlayerJoinEvent e) {
                 stats.refreshPlayer(e.getPlayer());
                 lobbyBridge.onJoin(e.getPlayer());
+                // Saisonwechsel abrechnen, nachdem die (MySQL-)Stats frisch geladen sind
+                org.bukkit.entity.Player jp = e.getPlayer();
+                Bukkit.getScheduler().runTaskLater(MissileWarsPlugin.this, () -> {
+                    if (jp.isOnline()) season.check(jp);
+                }, 60L);
             }
 
             @org.bukkit.event.EventHandler(priority = org.bukkit.event.EventPriority.MONITOR)
@@ -145,12 +165,22 @@ public final class MissileWarsPlugin extends JavaPlugin {
             }
         });
         Bukkit.getScheduler().runTaskLater(this, () -> games.ensureOpenLobby(), 60L);   // erste Lobby vorbereiten
+        // PlaceholderAPI (optional)
+        if (getServer().getPluginManager().getPlugin("PlaceholderAPI") != null) {
+            try {
+                new de.crafterteam.missilewars.hook.MissileWarsPlaceholders(this).register();
+                getLogger().info("PlaceholderAPI erkannt – %mw_...% Platzhalter aktiv.");
+            } catch (Throwable t) {
+                getLogger().warning("PlaceholderAPI-Hook fehlgeschlagen: " + t.getMessage());
+            }
+        }
         getLogger().info("MissileWars aktiv – " + maps.all().size() + " Map(s).");
     }
 
     @Override
     public void onDisable() {
         if (staff != null) staff.disableAll();
+        if (customMissiles != null) customMissiles.exitAll();
         if (games != null) games.shutdownAll();
         if (preview != null) preview.hideAll();
         if (holograms != null) holograms.despawnAll();
@@ -171,6 +201,8 @@ public final class MissileWarsPlugin extends JavaPlugin {
     public de.crafterteam.missilewars.shop.Shop shop() { return shop; }
     public de.crafterteam.missilewars.stats.Progression progression() { return progression; }
     public de.crafterteam.missilewars.staff.StaffMode staff() { return staff; }
+    public de.crafterteam.missilewars.stats.Season season() { return season; }
+    public de.crafterteam.missilewars.missile.CustomMissiles customMissiles() { return customMissiles; }
     public MapManager maps() { return maps; }
     public GameManager games() { return games; }
     public GameItems items() { return items; }

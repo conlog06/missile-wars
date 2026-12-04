@@ -22,6 +22,13 @@ Alte Clients (1.8 / 1.12) kommen per **ViaVersion + ViaBackwards** auf den Serve
 
 Die Raketen werden vom Plugin bewegt (wie Flugmaschinen, aber ohne echtes Redstone) – das läuft stabil, ohne Lag und unabhängig von Redstone-Änderungen in neuen Versionen.
 
+## Neu in 2.14.0 – Rejoin, Saisons, private Runden, Raketen-Editor, PlaceholderAPI
+- **Rejoin:** Wer in einer laufenden Runde die Verbindung verliert, kommt 60 s lang automatisch ins alte Team zurück – mit Inventar. Ist das Team so lange leer, wartet die Runde (`rejoin`).
+- **Saisons:** jeden Monat neue Elo-Saison. Belohnung nach höchstem Rang (Bronze 50 … Champion 1000 Coins), Elo rückt halb zum Startwert zurück, Saison-Rangliste. `/saison` (`season`).
+- **Private Runden:** `/privat` erstellt eine Lobby mit 5-stelligem Code (Permission `missilewars.private`, für VIPs). Der Leiter stellt Glasdicke, Zeitlimit, Item-Tempo, erlaubte Raketen, eigene Raketen und Map ein und startet selbst. Freunde: `/privat <code>`. Keine Elo-Wertung.
+- **Raketen-Editor:** `/editor` – eigene Raketen in einem Bauraum (5×5×14) aus Observer, Kolben, Schleim, Honig, TNT, Redstone und Teamfarbe bauen, 3 Speicherplätze, eine aktiv. In privaten Runden kommt sie als Item (`custom-missiles`).
+- **PlaceholderAPI:** `%mw_elo%`, `%mw_rank%`, `%mw_rank_colored%`, `%mw_wins%`, `%mw_kills%`, `%mw_coins%`, `%mw_level%`, `%mw_kdr%`, `%mw_winrate%`, `%mw_winstreak%`, `%mw_season%`, `%mw_season_days%`, `%mw_game_map%`, `%mw_game_state%`, `%mw_game_code%`, `%mw_players%`, `%mw_top_wins_1_name%` / `_value` …
+
 ## 2.13.1 – Tab pro Runde
 - Jede Runde/Lobby hat ihre **eigene Tabliste** – Spieler aus anderen Runden sieht man weder im Tab noch in der Welt (`tab.per-game`).
 - **Join-/Leave-Nachrichten** gehen nur an Spieler derselben Runde.

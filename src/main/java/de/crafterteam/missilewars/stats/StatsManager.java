@@ -399,6 +399,8 @@ public final class StatsManager {
     public List<Entry> top(Stat stat, int limit) {
         List<Entry> l = new ArrayList<>(entries.values());
         l.removeIf(e -> e.get(stat) <= 0);
+        // Elo-Rangliste = aktuelle Saison (Spieler mit Werten aus alten Saisons fallen raus)
+        if (stat == Stat.ELO && plugin.season() != null) l.removeIf(e -> !plugin.season().inCurrent(e));
         l.sort(Comparator.comparingInt((Entry e) -> e.get(stat)).reversed());
         return l.size() > limit ? l.subList(0, limit) : l;
     }

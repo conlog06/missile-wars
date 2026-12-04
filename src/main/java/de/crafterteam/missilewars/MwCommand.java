@@ -152,6 +152,35 @@ public final class MwCommand implements BasicCommand {
             }
             case "revanche", "rematch" -> { if (sender instanceof Player p) plugin.games().voteRematch(p); }
             case "aufgaben", "quests", "tagesaufgaben" -> { if (sender instanceof Player p) plugin.progression().openQuests(p); }
+            case "privat", "private", "code" -> {
+                if (!(sender instanceof Player p)) return;
+                if (args.length >= 2 && List.of("erstellen", "create", "neu").contains(args[1].toLowerCase(Locale.ROOT))) {
+                    plugin.games().createPrivate(p, args.length >= 3 ? plugin.maps().get(args[2]) : null);
+                } else if (args.length >= 2) {
+                    plugin.games().joinPrivate(p, args[1]);
+                } else {
+                    de.crafterteam.missilewars.game.PrivateMenu.open(plugin, p);
+                }
+            }
+            case "editor", "raketenbau" -> {
+                if (!(sender instanceof Player p)) return;
+                var cm = plugin.customMissiles();
+                if (args.length >= 4 && args[1].equalsIgnoreCase("name")) {
+                    cm.rename(p, parseInt(args[2], 0), String.join(" ", java.util.Arrays.copyOfRange(args, 3, args.length)));
+                } else if (args.length >= 3 && (args[1].equalsIgnoreCase("aktiv") || args[1].equalsIgnoreCase("active"))) {
+                    cm.setActive(p, parseInt(args[2], 0));
+                } else if (args.length >= 2 && (args[1].equalsIgnoreCase("verlassen") || args[1].equalsIgnoreCase("exit"))) {
+                    cm.exit(p);
+                } else if (args.length >= 2 && args[1].equalsIgnoreCase("liste")) {
+                    cm.menu(p);
+                } else {
+                    cm.enter(p);
+                }
+            }
+            case "saison", "season" -> { if (sender instanceof Player p) plugin.season().open(p); }
+            case "rejoin" -> {
+                if (sender instanceof Player p && !plugin.games().tryRejoin(p)) Msg.send(p, "<bad>Keine Runde zum Zurückkehren.");
+            }
             case "lobbys", "lobbies", "runden", "queue" -> {
                 if (sender instanceof Player p) de.crafterteam.missilewars.gui.Menus.lobbies(plugin, p);
                 else for (Game g : plugin.games().all())
@@ -693,7 +722,7 @@ public final class MwCommand implements BasicCommand {
         List<String> out = new ArrayList<>();
         boolean admin = s.hasPermission(ADMIN);
         if (args.length == 1) {
-            out.addAll(List.of("join", "lobbys", "aufgaben", "revanche", "spectate", "leave", "team", "vote", "kit", "bereit", "raketen", "shop", "coins",
+            out.addAll(List.of("join", "lobbys", "privat", "editor", "saison", "rejoin", "aufgaben", "revanche", "spectate", "leave", "team", "vote", "kit", "bereit", "raketen", "shop", "coins",
                     "daily", "erfolge", "level", "upgrades", "menu", "teleporter", "list", "stats", "top"));
             if (s.hasPermission("missilewars.mod")) out.add("mod");
             if (s.hasPermission("missilewars.start")) out.add("start");

@@ -93,7 +93,7 @@ public final class GameManager {
     public Game openLobby() {
         Game best = null;
         for (Game g : games.values()) {
-            if (!open(g) || g.playerCount() >= g.maxPlayers()) continue;
+            if (!open(g) || g.isPrivate() || g.playerCount() >= g.maxPlayers()) continue;
             if (best == null || g.playerCount() > best.playerCount()) best = g;
         }
         return best;
@@ -102,7 +102,7 @@ public final class GameManager {
     /** Runden, die nicht gerade enden. */
     public int activeCount() {
         int n = 0;
-        for (Game g : games.values()) if (g.state() != Game.State.ENDING) n++;
+        for (Game g : games.values()) if (g.state() != Game.State.ENDING && !g.isPrivate()) n++;
         return n;
     }
 
@@ -110,12 +110,12 @@ public final class GameManager {
     public Game current() {
         Game o = openLobby();
         if (o != null) return o;
-        for (Game g : games.values()) if (g.state() != Game.State.ENDING) return g;
+        for (Game g : games.values()) if (g.state() != Game.State.ENDING && !g.isPrivate()) return g;
         return null;
     }
 
     public Game getOrCreate(MapConfig map) throws GameException {
-        for (Game g : games.values()) if (g.map() == map && open(g)) return g;
+        for (Game g : games.values()) if (g.map() == map && open(g) && !g.isPrivate()) return g;
         return create(map);
     }
 
@@ -125,6 +125,110 @@ public final class GameManager {
         Game g = Game.create(plugin, map, id);
         games.put(id, g);
         return g;
+    }
+
+    // ── Rejoin ───────────────────────────────────────────────────────
+
+    private record RejoinSlot(Game game, long until) {}
+
+    private final Map<UUID, RejoinSlot> rejoins = new HashMap<>();
+
+    void markRejoin(UUID id, Game g, int seconds) {
+        rejoins.put(id, new RejoinSlot(g, System.currentTimeMillis() + seconds * 1000L));
+    }
+
+    /** Beim Server-Join: zurück in die alte Runde, falls noch möglich. */
+    public boolean tryRejoin(Player p) {
+        RejoinSlot s = rejoins.remove(p.getUniqueId());
+        if (s == null || System.currentTimeMillis() > s.until() || !games.containsValue(s.game()) || get(p) != null) return false;
+        return s.game().rejoin(p);
+    }
+
+    public boolean canRejoin(Player p) {
+        RejoinSlot s = rejoins.get(p.getUniqueId());
+        return s != null && System.currentTimeMillis() <= s.until() && games.containsValue(s.game())
+                && s.game().state() == Game.State.RUNNING;
+    }
+
+    // ── Private Runden ───────────────────────────────────────────────
+
+    private static final String CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    public Game byCode(String code) {
+        if (code == null) return null;
+        for (Game g : games.values()) {
+            if (g.isPrivate() && g.privateSettings().code().equalsIgnoreCase(code.trim())) return g;
+        }
+        return null;
+    }
+
+    public int privateCount() {
+        int n = 0;
+        for (Game g : games.values()) if (g.isPrivate() && g.state() != Game.State.ENDING) n++;
+        return n;
+    }
+
+    /** Private Runde mit Code erstellen; der Ersteller ist Leiter und landet direkt drin. */
+    public Game createPrivate(Player owner, MapConfig map) {
+        if (!owner.hasPermission("missilewars.private")) {
+            de.crafterteam.missilewars.util.Msg.send(owner, "<bad>Private Runden sind VIPs vorbehalten.");
+            return null;
+        }
+        Game cur = get(owner);
+        if (cur != null && (cur.state() == Game.State.RUNNING || cur.state() == Game.State.ENDING)) {
+            de.crafterteam.missilewars.util.Msg.send(owner, "<bad>Verlass erst deine laufende Runde.");
+            return null;
+        }
+        if (privateCount() >= plugin.getConfig().getInt("private.max-games", 3)) {
+            de.crafterteam.missilewars.util.Msg.send(owner, "<bad>Gerade sind alle Plätze für private Runden belegt.");
+            return null;
+        }
+        if (map == null) map = pickMap();
+        if (map == null) {
+            de.crafterteam.missilewars.util.Msg.send(owner, "<bad>Es ist keine fertige Map vorhanden.");
+            return null;
+        }
+        String code;
+        java.util.concurrent.ThreadLocalRandom r = java.util.concurrent.ThreadLocalRandom.current();
+        do {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < 5; i++) b.append(CODE_CHARS.charAt(r.nextInt(CODE_CHARS.length())));
+            code = b.toString();
+        } while (byCode(code) != null);
+        try {
+            Game g = create(map);
+            g.priv = new PrivateSettings(code, owner.getUniqueId());
+            if (cur != null) cur.leave(owner, false);
+            g.join(owner);
+            String c = code;
+            owner.sendMessage(de.crafterteam.missilewars.util.Msg.prefixed("<ok>Private Runde erstellt! <mut>Code: <acc><bold>" + c
+                    + "</bold> <dim>(Freunde: /privat " + c + ") ")
+                    .append(de.crafterteam.missilewars.util.Msg.mm("<info><u>[Code kopieren]")
+                            .clickEvent(net.kyori.adventure.text.event.ClickEvent.copyToClipboard(c))));
+            de.crafterteam.missilewars.util.Msg.send(owner, "<mut>Einstellungen & Start: <txt>Menü (Netherstern) → Private Runde");
+            return g;
+        } catch (GameException e) {
+            de.crafterteam.missilewars.util.Msg.send(owner, "<bad>" + de.crafterteam.missilewars.util.Msg.esc(e.getMessage()));
+            return null;
+        }
+    }
+
+    public void joinPrivate(Player p, String code) {
+        Game g = byCode(code);
+        if (g == null || g.state() == Game.State.ENDING) {
+            de.crafterteam.missilewars.util.Msg.send(p, "<bad>Keine private Runde mit diesem Code.");
+            return;
+        }
+        if (get(p) == g) {
+            de.crafterteam.missilewars.util.Msg.send(p, "<mut>Du bist schon in dieser Runde.");
+            return;
+        }
+        Game cur = get(p);
+        if (cur != null && cur.state() == Game.State.RUNNING && cur.team(p) != null) {
+            de.crafterteam.missilewars.util.Msg.send(p, "<bad>Verlass erst deine laufende Runde (/leave).");
+            return;
+        }
+        switchTo(p, g);
     }
 
     void bind(Player p, Game g) {
@@ -286,7 +390,7 @@ public final class GameManager {
             return;
         }
         Game target = lobbyId > 0 ? games.get(lobbyId) : null;
-        if (target == null || target.state() == Game.State.ENDING) {
+        if (target == null || target.state() == Game.State.ENDING || target.isPrivate()) {
             quickJoin(p, null, false);
             return;
         }
@@ -331,7 +435,7 @@ public final class GameManager {
             if (g == null) {
                 // alle Plätze belegt: laufender Runde beitreten (Late-Join) oder zuschauen
                 for (Game x : games.values()) {
-                    if (x.state() != Game.State.RUNNING) continue;
+                    if (x.state() != Game.State.RUNNING || x.isPrivate()) continue;
                     if (g == null || x.playerCount() < g.playerCount()) g = x;
                 }
             }
@@ -365,7 +469,7 @@ public final class GameManager {
         }
         try {
             Game g = null;
-            for (Game x : games.values()) if (x.map() == map && x.state() != Game.State.ENDING) { g = x; break; }
+            for (Game x : games.values()) if (x.map() == map && x.state() != Game.State.ENDING && !x.isPrivate()) { g = x; break; }
             if (g == null) g = create(map);
             if (spectate) g.spectate(p);
             else g.join(p);

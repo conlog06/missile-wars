@@ -268,6 +268,14 @@ public final class Menus {
                     "<mut>Wie viele Blöcke Glas vor den Portalen?", "<mut>Mehr Glas = längere Runden.", "",
                     "<mut>Aktuell: <txt>" + g.layers() + " Blöcke", "", "<acc>» Abstimmen"), p -> glassVote(plugin, g, p));
         }
+        gui.set(19, Gui.item(Material.IRON_DOOR, g.isPrivate() ? "<pri><bold>Private Runde <acc>" + g.privateSettings().code() : "<pri><bold>Private Runde",
+                g.isOwner(viewer) ? "<mut>Du leitest diese Runde" : g.isPrivate() ? "<mut>Einstellungen ansehen" : "<mut>Eigene Runde mit Code",
+                "", g.isOwner(viewer) ? "<acc>» Einstellungen & Start" : "<acc>» Öffnen"),
+                p -> de.crafterteam.missilewars.game.PrivateMenu.open(plugin, p));
+        gui.set(21, Gui.item(Material.ECHO_SHARD, "<acc><bold>Eigene Raketen", "<mut>Raketen bauen & speichern", "", "<acc>» Öffnen"),
+                p -> plugin.customMissiles().menu(p));
+        gui.set(23, Gui.item(Material.NETHER_STAR, "<acc><bold>Saison " + plugin.season().displayName(plugin.season().current()),
+                "<mut>Noch " + plugin.season().daysLeft() + " Tage", "", "<acc>» Rang & Belohnungen"), p -> plugin.season().open(p));
         gui.set(31, Gui.item(Material.BARRIER, "<bad>Schließen"), Player::closeInventory);
         gui.open(viewer);
     }

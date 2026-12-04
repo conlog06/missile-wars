@@ -313,7 +313,7 @@ quests:
 shortcuts:
   enabled: true
   commands: [join, leave, verlassen, zuschauen, lobbys, aufgaben, revanche, bereit, shop, coins, stats, top,
-             raketen, erfolge, daily, level, upgrades, vote, abstimmen, kit, menu, teleporter, bewerten]
+             raketen, erfolge, daily, level, upgrades, vote, abstimmen, kit, menu, teleporter, bewerten, privat, editor, saison]
 
 # ── Stats-Speicher ──────────────────────────────────────────────
 # local = plugins/MissileWars/stats.yml · mysql = MySQL/MariaDB (für mehrere Server im Bungee-/Velocity-Netzwerk)
@@ -360,3 +360,34 @@ bungeesystem:
 # Join-/Leave-Nachrichten sehen nur Spieler derselben Runde. Staff im Mod-Modus sieht alle.
 tab:
   per-game: true
+
+# ── Rejoin nach Verbindungsabbruch ──────────────────────────────
+# Wer in einer laufenden Runde rausfliegt, kommt so lange automatisch ins alte Team zurück (mit Inventar).
+rejoin:
+  enabled: true
+  seconds: 60
+
+# ── Saisons (monatlich) ─────────────────────────────────────────
+# Am Monatsende: Belohnung nach höchstem Rang der Saison, Elo rückt um reset-factor Richtung Startwert.
+season:
+  enabled: true
+  reset-factor: 0.5        # 0 = alle zurück auf Start, 1 = kein Reset
+  rewards:                 # Coins nach höchstem Rang der Saison
+    bronze: 50
+    silber: 100
+    gold: 200
+    platin: 350
+    diamant: 500
+    meister: 750
+    champion: 1000
+
+# ── Private Runden (/privat) – Permission missilewars.private (VIPs) ──
+private:
+  max-games: 3
+
+# ── Eigene Raketen (/editor) ────────────────────────────────────
+custom-missiles:
+  max-blocks: 45
+  # max-tnt: 12            # Standard = so viel TNT wie die stärkste eingebaute Rakete
+  chance: 25               # % Chance pro Item-Verteilung, die eigene aktive Rakete zu bekommen
+  public-rounds: false     # auch in öffentlichen Runden erlauben (sonst nur private Runden)

@@ -178,6 +178,15 @@ public final class GameListener implements Listener {
         if (mt != null) {
             Block origin = g.missileOrigin(p, e.getClickedBlock(), e.getClickedBlock() == null ? null : e.getBlockFace());
             used = g.spawnMissile(p, mt, origin);
+        } else if (de.crafterteam.missilewars.missile.CustomMissiles.ITEM_ID.equals(id)) {
+            java.util.List<MissileType.Part> parts = plugin.customMissiles().partsOf(p, item);
+            if (parts == null) {
+                Msg.send(p, "<bad>Diese eigene Rakete gibt es nicht mehr.");
+                used = true;
+            } else {
+                Block origin = g.missileOrigin(p, e.getClickedBlock(), e.getClickedBlock() == null ? null : e.getBlockFace());
+                used = g.spawnMissile(p, MissileType.TOMAHAWK, parts, origin, "custom");
+            }
         } else if (GameItems.SHIELD.equals(id)) {
             Snowball ball = p.launchProjectile(Snowball.class);
             ball.getPersistentDataContainer().set(shieldKey, PersistentDataType.STRING, team.name());
@@ -646,7 +655,17 @@ public final class GameListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent e) {
         Game g = gameOf(e.getPlayer());
-        if (g != null) g.leave(e.getPlayer(), true);
+        if (g != null) g.disconnect(e.getPlayer());   // laufende Runde: Platz für Rejoin freihalten
+    }
+
+    /** Rejoin: wer kurz weg war, kommt automatisch zurück ins alte Team. */
+    @EventHandler(priority = EventPriority.LOW)
+    public void onJoinRejoin(org.bukkit.event.player.PlayerJoinEvent e) {
+        Player p = e.getPlayer();
+        if (!plugin.games().canRejoin(p)) return;
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (p.isOnline()) plugin.games().tryRejoin(p);
+        }, 2L);
     }
 
     @EventHandler

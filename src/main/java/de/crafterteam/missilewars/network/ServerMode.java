@@ -152,6 +152,7 @@ public final class ServerMode implements Listener {
     public void onJoin(PlayerJoinEvent e) {
         if (!autoJoin()) return;
         Player p = e.getPlayer();
+        if (plugin.games().canRejoin(p)) return;   // kommt zurück in seine alte Runde
         if (serverMode()) {   // reiner Minigame-Server: Inventar egal; sonst sichert der Snapshot alles
             p.setGameMode(GameMode.ADVENTURE);
             p.getInventory().clear();

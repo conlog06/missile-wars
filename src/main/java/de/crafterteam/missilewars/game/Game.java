@@ -422,6 +422,9 @@ public final class Game {
     public boolean isSpectator(Player p) { return spectators.contains(p.getUniqueId()); }
     public int playerCount() { return teams.size(); }
     public int id() { return id; }
+    public boolean isPrivate() { return priv != null; }
+    public PrivateSettings privateSettings() { return priv; }
+    public boolean isOwner(Player p) { return priv != null && p.getUniqueId().equals(priv.owner()); }
     public int maxPlayers() { return max(); }
     public int spectatorCount() { return spectators.size(); }
 
@@ -476,13 +479,14 @@ public final class Game {
             spectate(p);
             return;
         }
-        if (teams.size() >= max()) {
+        if (teams.size() >= max() && !rejoining) {
             Msg.send(p, "<bad>Die Runde ist voll. Du schaust zu.");
             spectate(p);
             return;
         }
         snapshots.putIfAbsent(p.getUniqueId(), PlayerSnapshot.capture(p));
-        Team t = partyTeam(p);
+        Team t = rejoining ? pendingTeam : null;
+        if (t == null) t = partyTeam(p);
         if (t == null) t = smallerTeam();
         teams.put(p.getUniqueId(), t);
         plugin.games().bind(p, this);
@@ -500,10 +504,16 @@ public final class Game {
             giveCompass(p, t);
             kit(p).apply(p);
             touch(p);
-            giveItem(p);
             p.showBossBar(bossBar);
-            plugin.stats().add(p, Stat.GAMES, 1);
-            broadcast(Msg.esc(p.getName()) + " ist Team " + t.colored() + " <mut>beigetreten.");
+            ItemStack[] inv = rejoining ? rejoinInv.remove(p.getUniqueId()) : null;
+            if (inv != null) {
+                p.getInventory().setContents(inv);   // Inventar von vor dem Disconnect
+                broadcast("<ok>" + Msg.esc(p.getName()) + " <mut>ist zurück in Team " + t.colored() + "<mut>.");
+            } else {
+                giveItem(p);
+                if (!rejoining) plugin.stats().add(p, Stat.GAMES, 1);
+                broadcast(Msg.esc(p.getName()) + " ist Team " + t.colored() + " <mut>beigetreten.");
+            }
         } else {
             p.setGameMode(GameMode.ADVENTURE);
             giveLobbyItems(p, t);
@@ -583,7 +593,7 @@ public final class Game {
         plugin.games().unbind(p);
         plugin.preview().hide(p);
         p.hideBossBar(bossBar);
-        if (t != null && state == State.RUNNING) plugin.stats().add(p, Stat.LOSSES, 1);
+        if (t != null && state == State.RUNNING && !rejoinGrace) plugin.stats().add(p, Stat.LOSSES, 1);
         for (org.bukkit.scoreboard.Team st : board.getTeams()) st.removeEntry(p.getName());
         PlayerSnapshot snap = snapshots.remove(id);
         if (snap != null && teleportBack) snap.restore(p, plugin.lobby());
@@ -592,12 +602,18 @@ public final class Game {
             snap.restore(p, p.getLocation());
         }
 
-        if (t != null && state != State.ENDING) {
+        if (t != null && state != State.ENDING && !rejoinGrace) {
             broadcast(Msg.esc(p.getName()) + " hat die Runde verlassen.");
+        }
+        // Private Runde: Besitzer weg → nächster Spieler übernimmt
+        if (priv != null && id.equals(priv.owner()) && !teams.isEmpty()) {
+            UUID next = teams.keySet().iterator().next();
+            priv.owner(next);
+            broadcast("<mut>Neuer Leiter der privaten Runde: <txt>" + Msg.esc(names.getOrDefault(next, "?")));
         }
         if (teams.isEmpty() && state != State.ENDING) {
             // Queue-Modus: leere Lobby bleibt offen (kein ständiges Welt-Neubauen), nur Status zurücksetzen
-            if (plugin.games().singleGame() && (state == State.WAITING || state == State.COUNTDOWN) && !transferring) {
+            if (plugin.games().singleGame() && priv == null && (state == State.WAITING || state == State.COUNTDOWN) && !transferring) {
                 state = State.WAITING;
                 readyTriggered = false;
                 forcedStart = false;
@@ -611,7 +627,7 @@ public final class Game {
             shutdown();
             return;
         }
-        if (state == State.RUNNING && t != null && teamPlayers(t).isEmpty()) {
+        if (state == State.RUNNING && t != null && teamPlayers(t).isEmpty() && !rejoinGrace) {
             end(t.other(), "Team " + t.colored() + " <mut>hat keine Spieler mehr.");
             return;
         }
@@ -621,6 +637,57 @@ public final class Game {
             broadcast("<bad>Zu wenige Spieler – Countdown abgebrochen.");
         }
         updateBoard();
+    }
+
+    // ── Rejoin nach Disconnect ───────────────────────────────────────
+
+    /** Spieler hat die Verbindung verloren: in laufender Runde Platz & Inventar für rejoin.seconds freihalten. */
+    public void disconnect(Player p) {
+        Team t = team(p);
+        int secs = plugin.getConfig().getInt("rejoin.seconds", 60);
+        if (state != State.RUNNING || t == null || secs <= 0 || !plugin.getConfig().getBoolean("rejoin.enabled", true)) {
+            leave(p, true);
+            return;
+        }
+        UUID id = p.getUniqueId();
+        ItemStack[] inv = p.getInventory().getContents();
+        for (int i = 0; i < inv.length; i++) if (inv[i] != null) inv[i] = inv[i].clone();
+        rejoinInv.put(id, inv);
+        rejoinTeam.put(id, t);
+        plugin.games().markRejoin(id, this, secs);
+        rejoinGrace = true;
+        try {
+            leave(p, true);
+        } finally {
+            rejoinGrace = false;
+        }
+        broadcast("<acc>" + Msg.esc(p.getName()) + " <mut>hat die Verbindung verloren – kann <txt>" + secs + " s <mut>lang zurückkommen.");
+        if (state == State.RUNNING && teamPlayers(t).isEmpty()) {
+            broadcast("<bad>Team " + t.colored() + " <bad>ist leer! <mut>Kommt in " + secs + " s niemand zurück, ist die Runde verloren.");
+        }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            rejoinInv.remove(id);
+            rejoinTeam.remove(id);
+            if (!shutDown && state == State.RUNNING && teamPlayers(t).isEmpty()) {
+                end(t.other(), "Team " + t.colored() + " <mut>hat keine Spieler mehr.");
+            }
+        }, secs * 20L + 5L);
+    }
+
+    /** Zurück in die Runde (gleiches Team, altes Inventar). */
+    public boolean rejoin(Player p) {
+        Team t = rejoinTeam.remove(p.getUniqueId());
+        if (t == null || state != State.RUNNING || shutDown) return false;
+        pendingTeam = t;
+        rejoining = true;
+        try {
+            join(p);
+        } finally {
+            rejoining = false;
+            pendingTeam = null;
+        }
+        Msg.send(p, "<ok>Willkommen zurück! <mut>Du bist wieder in Team " + t.colored() + "<mut>.");
+        return team(p) != null;
     }
 
     /** Party-Teams: Mitglieder derselben (Proxy-)Party landen im selben Team, solange es fair bleibt. */
@@ -683,7 +750,7 @@ public final class Game {
     // ── Map-Voting ───────────────────────────────────────────────────
 
     public boolean votingOpen() {
-        return !votingDone && (state == State.WAITING || state == State.COUNTDOWN) && plugin.getConfig().getBoolean("voting.enabled", true);
+        return priv == null && !votingDone && (state == State.WAITING || state == State.COUNTDOWN) && plugin.getConfig().getBoolean("voting.enabled", true);
     }
 
     /** Maps, über die abgestimmt werden kann (fertig & ohne laufende Runde, plus die aktuelle). */
@@ -733,7 +800,7 @@ public final class Game {
 
     public List<Integer> layerOptions() {
         List<Integer> out = new ArrayList<>();
-        if (map.type() != MapConfig.Type.GENERATED || !plugin.getConfig().getBoolean("glass-vote.enabled", true)) return out;
+        if (priv != null || map.type() != MapConfig.Type.GENERATED || !plugin.getConfig().getBoolean("glass-vote.enabled", true)) return out;
         for (int n : plugin.getConfig().getIntegerList("glass-vote.options")) {
             if (n >= 1 && n <= ArenaGenerator.MAX_LAYERS && ArenaGenerator.front(n) < map.distance() - 8) out.add(n);
         }
@@ -763,11 +830,17 @@ public final class Game {
 
     /** Beim Start: Glasdicke auswerten, Basen bei Bedarf neu bauen. */
     private void applyLayerVote() {
-        if (layerVotes.isEmpty() || layerOptions().isEmpty()) return;
-        int best = layers, bestVotes = layerVotes(layers);
-        for (int n : layerOptions()) {
-            int v = layerVotes(n);
-            if (v > bestVotes) { best = n; bestVotes = v; }
+        int best = layers;
+        if (priv != null) {
+            if (map.type() != MapConfig.Type.GENERATED || ArenaGenerator.front(priv.layers()) >= map.distance() - 8) return;
+            best = priv.layers();
+        } else {
+            if (layerVotes.isEmpty() || layerOptions().isEmpty()) return;
+            int bestVotes = layerVotes(layers);
+            for (int n : layerOptions()) {
+                int v = layerVotes(n);
+                if (v > bestVotes) { best = n; bestVotes = v; }
+            }
         }
         if (best == layers) return;
         layers = best;
@@ -823,6 +896,19 @@ public final class Game {
         broadcast("<pri>Abstimmung: <txt>" + best + " <mut>gewinnt mit " + bestVotes + " Stimmen – Arena wird gewechselt …");
         try {
             Game ng = plugin.games().create(target);
+            transferTo(ng);
+        } catch (GameException e) {
+            broadcast("<bad>Map-Wechsel fehlgeschlagen: " + Msg.esc(e.getMessage()));
+        }
+    }
+
+    /** Private Runde: Map wechseln (neue Arena, alle ziehen mit um). */
+    public void changePrivateMap(MapConfig target) {
+        if (priv == null || (state != State.WAITING && state != State.COUNTDOWN) || target == map) return;
+        broadcast("<pri>Map-Wechsel: <txt>" + Msg.esc(target.name()) + " <mut>– Arena wird gebaut …");
+        try {
+            Game ng = plugin.games().create(target);
+            ng.priv = priv;
             transferTo(ng);
         } catch (GameException e) {
             broadcast("<bad>Map-Wechsel fehlgeschlagen: " + Msg.esc(e.getMessage()));
@@ -892,6 +978,7 @@ public final class Game {
 
     /** Unter auto-from Spielern startet die Runde nur, wenn alle "Bereit" drücken – ohne Timer. */
     private boolean readyRequired() {
+        if (priv != null) return !forcedStart;   // privat: Start per Leiter oder wenn alle bereit sind
         return !forcedStart && teams.size() < autoFrom();
     }
 
@@ -899,7 +986,8 @@ public final class Game {
         if (state == State.WAITING && teams.size() >= min() && readyRequired()) {
             if (readyTimer < 0) {
                 readyTimer = 0;
-                broadcast("<acc>Drückt alle <ok><bold>Bereit</bold><acc>, dann geht's los! "
+                if (priv != null) broadcast("<acc>Private Runde: <mut>Der Leiter startet im Menü – oder alle drücken <ok><bold>Bereit</bold><mut>.");
+                else broadcast("<acc>Drückt alle <ok><bold>Bereit</bold><acc>, dann geht's los! "
                         + "<dim>(ab " + autoFrom() + " Spielern startet ein " + plugin.getConfig().getInt("countdown.normal", 60) + "-s-Timer)");
             }
             return;
@@ -1057,7 +1145,7 @@ public final class Game {
     private final Set<UUID> tabSent = new HashSet<>();
 
     private int interval() {
-        int base = Math.max(1, plugin.getConfig().getInt("item-interval", 15));
+        int base = Math.max(1, priv != null ? priv.itemInterval() : plugin.getConfig().getInt("item-interval", 15));
         if (suddenDeath) base = Math.max(1, (int) Math.round(base * plugin.getConfig().getDouble("sudden-death.item-factor", 0.5)));
         if ("fast_items".equals(activeEvent)) base = Math.max(1, base / 2);
         return base;
@@ -1142,8 +1230,19 @@ public final class Game {
     }
 
     private void giveItem(Player p) {
+        // Eigene Rakete? (private Runden mit erlaubten eigenen Raketen, optional auch öffentlich)
+        boolean customOk = priv != null ? priv.customMissiles() : plugin.getConfig().getBoolean("custom-missiles.public-rounds", false);
+        if (customOk && java.util.concurrent.ThreadLocalRandom.current().nextDouble() * 100 < plugin.getConfig().getDouble("custom-missiles.chance", 25)) {
+            ItemStack cm = plugin.customMissiles().activeItem(p);
+            if (cm != null) {
+                p.getInventory().addItem(cm);
+                p.playSound(p.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.8f, 1.4f);
+                return;
+            }
+        }
         String id = plugin.items().roll(p, kit(p));
-        if (id == null) return;
+        for (int i = 0; i < 10 && id != null && priv != null && !priv.missileAllowed(id); i++) id = plugin.items().roll(p, kit(p));
+        if (id == null || (priv != null && !priv.missileAllowed(id))) return;
         ItemStack it = plugin.items().create(id);
         if (it == null) return;
         Map<Integer, ItemStack> left = p.getInventory().addItem(it);
@@ -1370,13 +1469,15 @@ public final class Game {
     private void updatePreviews() {
         if (!plugin.getConfig().getBoolean("missile.preview", true)) return;
         for (Player p : players()) {
-            MissileType type = MissileType.byId(plugin.items().idOf(p.getInventory().getItemInMainHand()));
+            ItemStack hand = p.getInventory().getItemInMainHand();
+            MissileType type = MissileType.byId(plugin.items().idOf(hand));
+            List<MissileType.Part> parts = type != null ? type.parts() : plugin.customMissiles().partsOf(p, hand);
             Team t = team(p);
-            if (type == null || t == null || p.getGameMode() == GameMode.SPECTATOR) {
+            if (parts == null || t == null || p.getGameMode() == GameMode.SPECTATOR) {
                 plugin.preview().hide(p);
                 continue;
             }
-            Placement pl = placement(t, type, missileOrigin(p, null, null));
+            Placement pl = placement(t, parts, missileOrigin(p, null, null));
             plugin.preview().show(p, world, pl.positions(), pl.error() == null);
         }
     }
@@ -1720,7 +1821,7 @@ public final class Game {
 
     /** Zeitlimit: Team mit intakterem Portal gewinnt, dann mehr Kills, sonst Zufall. */
     private void checkTimeLimit() {
-        int limit = plugin.getConfig().getInt("time-limit-minutes", 15);
+        int limit = priv != null ? priv.timeLimit() : plugin.getConfig().getInt("time-limit-minutes", 15);
         if (limit <= 0) return;
         int left = limit * 60 - seconds;
         if (left == 60 || left == 30 || left == 10) broadcast("<acc>Noch " + left + " Sekunden bis zum Zeitlimit!");
@@ -1784,6 +1885,10 @@ public final class Game {
 
     /** Wo würde die Rakete landen, und ist das erlaubt? (für Spawn & Vorschau) */
     public Placement placement(Team t, MissileType type, Block origin) {
+        return placement(t, type.parts(), origin);
+    }
+
+    public Placement placement(Team t, List<MissileType.Part> missileParts, Block origin) {
         int dir = map.forward(t);
         boolean ax = map.axisX();
         double mid = map.midAlong();
@@ -1792,7 +1897,7 @@ public final class Game {
         Map<Missile.Pos, Material> parts = new LinkedHashMap<>();
         Map<Missile.Pos, BlockData> datas = new LinkedHashMap<>();
         String error = null;
-        for (MissileType.Part part : type.parts()) {
+        for (MissileType.Part part : missileParts) {
             // lokal (x = seitlich, z = vorne) → Welt; Drehung, keine Spiegelung
             int wx = ax ? origin.getX() + dir * part.z() : origin.getX() + dir * part.x();
             int wy = origin.getY() + part.y();
@@ -1834,6 +1939,11 @@ public final class Game {
      * @return true wenn gespawnt (Item verbrauchen)
      */
     public boolean spawnMissile(Player p, MissileType type, Block origin) {
+        return spawnMissile(p, type, type.parts(), origin, type.id());
+    }
+
+    /** Eigene Rakete: Verhalten wie {@code type}, aber eigene Bauteile. speedKey = Config-Schlüssel fürs Tempo. */
+    public boolean spawnMissile(Player p, MissileType type, List<MissileType.Part> missileParts, Block origin, String speedKey) {
         Team t = team(p);
         if (t == null || state != State.RUNNING) return false;
         int dir = map.forward(t);
@@ -1846,7 +1956,7 @@ public final class Game {
                 return false;
             }
         }
-        Placement pl = placement(t, type, origin);
+        Placement pl = placement(t, missileParts, origin);
         if (pl.error() != null) {
             Msg.send(p, "<bad>" + pl.error());
             p.playSound(p.getLocation(), Sound.ENTITY_VILLAGER_NO, 0.6f, 1f);
@@ -1860,7 +1970,7 @@ public final class Game {
         plugin.preview().hide(p);
 
         double removeBeyond = map.along(map.portal(t.other())) + dir * 12;
-        int speed = plugin.getConfig().getInt("missile.speed." + type.id(), 4);
+        int speed = plugin.getConfig().getInt("missile.speed." + speedKey, 4);
         if ("turbo".equals(activeEvent)) speed = Math.max(1, speed / 2);
         speed = Math.max(1, speed - upgradeLevel(t, TeamUpgrade.TURBO));
         Missile.Settings settings = new Missile.Settings() {
@@ -2172,7 +2282,8 @@ public final class Game {
         broadcast(reason);
         broadcast("Team " + winner.colored() + " <mut>hat gewonnen! <dim>(" + formatTime(seconds) + ")");
         // Elo-Wertung vor den Statistiken (alle noch online & im Team)
-        java.util.Map<UUID, Integer> elo = de.crafterteam.missilewars.stats.Elo.apply(plugin, teamPlayers(winner), teamPlayers(winner.other()));
+        java.util.Map<UUID, Integer> elo = priv != null ? java.util.Map.of()
+                : de.crafterteam.missilewars.stats.Elo.apply(plugin, teamPlayers(winner), teamPlayers(winner.other()));
         for (Player p : players()) {
             Integer d = elo.get(p.getUniqueId());
             if (d != null) {
@@ -2190,7 +2301,7 @@ public final class Game {
             plugin.stats().add(p, team(p) == winner ? Stat.WINS : Stat.LOSSES, 1);
             if (team(p) == winner) plugin.shop().reward(p, "win", "Sieg");
             else plugin.shop().reward(p, "loss", "Teilnahme");
-            winStreak(p, team(p) == winner);
+            if (priv == null) winStreak(p, team(p) == winner);
             plugin.preview().hide(p);
             p.hideBossBar(bossBar);
         }
@@ -2403,6 +2514,14 @@ public final class Game {
 
     private boolean shutDown;
     private boolean transferring;
+    // Private Runde (null = öffentlich)
+    PrivateSettings priv;
+    // Rejoin nach Disconnect
+    private Team pendingTeam;
+    private boolean rejoining;
+    private boolean rejoinGrace;
+    private final Map<UUID, ItemStack[]> rejoinInv = new HashMap<>();
+    private final Map<UUID, Team> rejoinTeam = new HashMap<>();
     private int id;
     private boolean firstBlood;
     private final Map<UUID, Kit> kits = new HashMap<>();
@@ -2489,6 +2608,7 @@ public final class Game {
         List<String> lines = new ArrayList<>();
         lines.add("<dim>━━━━━━━━━━━━━━━━━━");
         lines.add("<mut>Map <txt><bold>" + Msg.esc(map.name()) + "</bold> <dim>" + map.describe());
+        if (priv != null) lines.add("<mut>Privat · Code <acc><bold>" + priv.code());
         if (plugin.games().maxGames() > 1) lines.add("<mut>Lobby <txt>#" + id);
         switch (state) {
             case WAITING -> lines.add(teams.size() < min()
