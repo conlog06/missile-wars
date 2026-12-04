@@ -153,7 +153,7 @@ public final class MwCommand implements BasicCommand {
             case "revanche", "rematch" -> { if (sender instanceof Player p) plugin.games().voteRematch(p); }
             case "aufgaben", "quests", "tagesaufgaben" -> { if (sender instanceof Player p) plugin.progression().openQuests(p); }
             case "privat", "private", "code" -> {
-                if (!(sender instanceof Player p)) return;
+                if (!(sender instanceof Player p)) return true;
                 if (args.length >= 2 && List.of("erstellen", "create", "neu").contains(args[1].toLowerCase(Locale.ROOT))) {
                     plugin.games().createPrivate(p, args.length >= 3 ? plugin.maps().get(args[2]) : null);
                 } else if (args.length >= 2) {
@@ -163,7 +163,7 @@ public final class MwCommand implements BasicCommand {
                 }
             }
             case "editor", "raketenbau" -> {
-                if (!(sender instanceof Player p)) return;
+                if (!(sender instanceof Player p)) return true;
                 var cm = plugin.customMissiles();
                 if (args.length >= 4 && args[1].equalsIgnoreCase("name")) {
                     cm.rename(p, parseInt(args[2], 0), String.join(" ", java.util.Arrays.copyOfRange(args, 3, args.length)));
