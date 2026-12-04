@@ -22,6 +22,9 @@ Alte Clients (1.8 / 1.12) kommen per **ViaVersion + ViaBackwards** auf den Serve
 
 Die Raketen werden vom Plugin bewegt (wie Flugmaschinen, aber ohne echtes Redstone) – das läuft stabil, ohne Lag und unabhängig von Redstone-Änderungen in neuen Versionen.
 
+## 2.14.2
+- **TNT-Limit im Editor nach Rang:** `vip` 30, `premium` 60, `max` 150 TNT (`custom-missiles.rank-tnt`).
+
 ## 2.14.1
 - **Editor nach Rang:** mehr Blöcke mit höherem Rang – Standard 45, `missilewars.editor.vip` 100, `.premium` 250, `.max` 500 (Werte in `custom-missiles.rank-limits`). Der Bauraum wächst mit (bis 11×11×32).
 - **Nach dem Editor direkt in eine Runde** (`custom-missiles.join-after-exit`).

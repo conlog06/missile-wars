@@ -394,6 +394,10 @@ custom-missiles:
     vip: 100
     premium: 250
     max: 500
+  rank-tnt:                # TNT-Limit nach Rang (gleiche Stufen), Standard = stärkste eingebaute Rakete
+    vip: 30
+    premium: 60
+    max: 150
   join-after-exit: true    # nach dem Verlassen des Editors automatisch in eine Runde
   # max-tnt: 12            # Standard = so viel TNT wie die stärkste eingebaute Rakete
   chance: 25               # % Chance pro Item-Verteilung, die eigene aktive Rakete zu bekommen

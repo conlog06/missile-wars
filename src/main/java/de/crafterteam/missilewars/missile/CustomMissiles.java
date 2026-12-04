@@ -118,6 +118,18 @@ public final class CustomMissiles implements Listener {
     }
 
     /** Standard: so viel TNT wie die stärkste eingebaute Rakete. */
+    /** TNT-Limit nach Rang: höchste Permission missilewars.editor.<stufe> aus custom-missiles.rank-tnt. */
+    public int maxTnt(Player p) {
+        int max = maxTnt();
+        org.bukkit.configuration.ConfigurationSection sec = plugin.getConfig().getConfigurationSection("custom-missiles.rank-tnt");
+        if (sec != null) {
+            for (String k : sec.getKeys(false)) {
+                if (p.hasPermission("missilewars.editor." + k)) max = Math.max(max, sec.getInt(k));
+            }
+        }
+        return max;
+    }
+
     public int maxTnt() {
         long builtIn = 0;
         for (MissileType t : MissileType.values()) builtIn = Math.max(builtIn, t.tntCount());
@@ -266,7 +278,7 @@ public final class CustomMissiles implements Listener {
         int active = activeSlot(p);
         if (active > 0 && design(p, active) != null) load(p, active);
         Msg.send(p, "<pri>Raketen-Editor: <mut>Bau im weißen Feld. Vorne = gelbe Seite (Flugrichtung). "
-                + "<dim>Max " + maxBlocks(p) + " Blöcke, " + maxTnt() + " TNT, mind. 1 Antrieb (Observer/Kolben).");
+                + "<dim>Max " + maxBlocks(p) + " Blöcke, " + maxTnt(p) + " TNT, mind. 1 Antrieb (Observer/Kolben).");
         Msg.send(p, "<mut>Weiße Terrakotta wird zur Teamfarbe. <txt>Netherstern <mut>= Speichern/Laden/Verlassen.");
     }
 
@@ -343,7 +355,7 @@ public final class CustomMissiles implements Listener {
         if (tnt == 0) return "Mindestens 1 TNT nötig.";
         if (raw.stream().noneMatch(pt -> ENGINE.contains(pt.material()))) return "Mindestens 1 Antrieb nötig (Observer oder Kolben).";
         if (raw.size() > maxBlocks(p)) return "Zu viele Blöcke: " + raw.size() + "/" + maxBlocks(p) + " <dim>(höherer Rang = mehr Blöcke)";
-        if (tnt > maxTnt()) return "Zu viel TNT: " + tnt + "/" + maxTnt();
+        if (tnt > maxTnt(p)) return "Zu viel TNT: " + tnt + "/" + maxTnt(p) + " <dim>(höherer Rang = mehr TNT)";
         for (MissileType.Part pt : raw) out.add(new MissileType.Part(pt.x(), pt.y() - minY, pt.z() - minZ, pt.material(), pt.facing()));
         return null;
     }
