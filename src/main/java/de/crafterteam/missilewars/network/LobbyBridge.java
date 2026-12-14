@@ -209,6 +209,16 @@ public final class LobbyBridge {
                 }
             }
             exec(con, "delete from ls_game_joins where uuid = ?", id);
+            // Party gleich mitladen (Party-Warteschlange: Mitglieder landen in derselben Runde)
+            if (partyTable) {
+                try (PreparedStatement ps = con.prepareStatement("select m2.uuid, m2.party_id from ls_party_members m1 "
+                        + "join ls_party_members m2 on m1.party_id = m2.party_id where m1.uuid = ?")) {
+                    ps.setString(1, id);
+                    try (ResultSet rs = ps.executeQuery()) {
+                        while (rs.next()) parties.put(UUID.fromString(rs.getString(1)), rs.getString(2));
+                    }
+                }
+            }
             Integer result = lobby;
             Bukkit.getScheduler().runTask(plugin, () -> {
                 if (done[0]) return;

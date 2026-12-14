@@ -162,7 +162,20 @@ public final class ServerMode implements Listener {
         if (bridge != null && bridge.enabled()) {
             bridge.pendingJoin(p, lobbyId -> {
                 if (!p.isOnline() || plugin.games().get(p) != null) return;
-                if (lobbyId == null) plugin.games().quickJoin(p, null, false);
+                // Party-Warteschlange: ohne Wunsch-Lobby in die Runde, in der die Party schon wartet
+                Game partyGame = lobbyId == null ? plugin.games().partyGame(p) : null;
+                if (partyGame != null) {
+                    partyGame.join(p);
+                    de.crafterteam.missilewars.util.Msg.send(p, "<acc>Du spielst in derselben Runde wie deine Party.");
+                } else if (lobbyId == null && bridge.party(p.getUniqueId()) != null) {
+                    // Party kommt gleichzeitig an – kurz warten, bis der Leader in seiner Runde ist
+                    Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                        if (!p.isOnline() || plugin.games().get(p) != null) return;
+                        Game g = plugin.games().partyGame(p);
+                        if (g != null) g.join(p);
+                        else plugin.games().quickJoin(p, null, false);
+                    }, 30L);
+                } else if (lobbyId == null) plugin.games().quickJoin(p, null, false);
                 else plugin.games().joinRequested(p, lobbyId);
             });
             return;

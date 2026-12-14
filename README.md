@@ -29,6 +29,9 @@ Die Raketen werden vom Plugin bewegt (wie Flugmaschinen, aber ohne echtes Redsto
 - **Editor nach Rang:** mehr Blöcke mit höherem Rang – Standard 45, `missilewars.editor.vip` 100, `.premium` 250, `.max` 500 (Werte in `custom-missiles.rank-limits`). Der Bauraum wächst mit (bis 11×11×32).
 - **Nach dem Editor direkt in eine Runde** (`custom-missiles.join-after-exit`).
 
+## Neu in 2.15.0
+- **Party-Warteschlange:** Kommt eine BungeeSystem-Party auf den Server, landen alle in derselben Runde (sofern noch Platz ist) – auch wenn der Leader eine bestimmte Lobby gewählt hat (`party-teams.same-round`)
+
 ## Neu in 2.14.0 – Rejoin, Saisons, private Runden, Raketen-Editor, PlaceholderAPI
 - **Rejoin:** Wer in einer laufenden Runde die Verbindung verliert, kommt 60 s lang automatisch ins alte Team zurück – mit Inventar. Ist das Team so lange leer, wartet die Runde (`rejoin`).
 - **Saisons:** jeden Monat neue Elo-Saison. Belohnung nach höchstem Rang (Bronze 50 … Champion 1000 Coins), Elo rückt halb zum Startwert zurück, Saison-Rangliste. `/saison` (`season`).

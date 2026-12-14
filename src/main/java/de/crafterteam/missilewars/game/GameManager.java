@@ -384,6 +384,24 @@ public final class GameManager {
     }
 
     /** Wunsch aus der Lobby ausführen: -1 = beste Runde, 0 = neue Lobby, sonst Lobby-Nummer. */
+    /**
+     * Party-Warteschlange: Runde, in der schon ein Party-Mitglied wartet (und noch Platz ist) – sonst null.
+     */
+    public Game partyGame(Player p) {
+        var bridge = plugin.lobbyBridge();
+        if (bridge == null || !plugin.getConfig().getBoolean("party-teams.same-round", true)) return null;
+        String party = bridge.party(p.getUniqueId());
+        if (party == null) return null;
+        for (Game g : all()) {
+            if (g.isPrivate() || g.state() != Game.State.WAITING && g.state() != Game.State.COUNTDOWN) continue;
+            if (g.playerCount() >= g.maxPlayers()) continue;
+            for (Player o : g.players()) {
+                if (!o.equals(p) && party.equals(bridge.party(o.getUniqueId()))) return g;
+            }
+        }
+        return null;
+    }
+
     public void joinRequested(Player p, int lobbyId) {
         if (lobbyId == 0) {
             startNewLobby(p);

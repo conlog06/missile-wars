@@ -53,7 +53,8 @@ elo:
 # Party-Teams: Mitglieder einer BungeeSystem-Party kommen ins selbe Team (gleiche Datenbank wie LobbySystem nötig)
 party-teams:
   enabled: true
-  max-difference: 1       # so viele Spieler darf ein Team dadurch größer sein
+  max-difference: 1
+  same-round: true        # Party-Warteschlange: wer nach der Party auf den Server kommt, landet in derselben Runde       # so viele Spieler darf ein Team dadurch größer sein
 
 # ── Coins & Shop ────────────────────────────────────────────────
 coins:
