@@ -120,6 +120,7 @@ public final class NameTags implements Listener {
     }
 
     private void updateLobbyPlayers() {
+        if (de.crafterteam.missilewars.util.TurnierHook.shared()) return;   // gemeinsamer Server: Tab-Liste außerhalb der Runde nicht anfassen
         int online = Bukkit.getOnlinePlayers().size();
         for (Player p : Bukkit.getOnlinePlayers()) {
             Game g = plugin.games().get(p);
@@ -140,6 +141,7 @@ public final class NameTags implements Listener {
 
     @EventHandler
     public void onJoin(PlayerJoinEvent e) {
+        if (de.crafterteam.missilewars.util.TurnierHook.shared()) return;   // gemeinsamer Server: Nametags außerhalb der Runde nicht anfassen
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (e.getPlayer().isOnline() && plugin.games().get(e.getPlayer()) == null) applyLobby(e.getPlayer());
         }, 10L);
