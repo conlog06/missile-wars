@@ -2306,6 +2306,17 @@ public final class Game {
             p.hideBossBar(bossBar);
         }
         sendSummary(winner);
+        // Turnier-System: Siegerteam Platz 1, Verlierer Platz 2, Kills, Portaltreffer als Ziel
+        if (de.crafterteam.missilewars.util.TurnierHook.active()) {
+            de.crafterteam.missilewars.util.TurnierHook.Result report = de.crafterteam.missilewars.util.TurnierHook.result("missilewars");
+            for (Map.Entry<UUID, Team> e : teams.entrySet()) {
+                if (e.getValue() == null) continue;
+                int[] r = round.get(e.getKey());
+                Integer hits = roundPortalDmg.get(e.getKey());
+                report.add(e.getKey(), names.get(e.getKey()), e.getValue() == winner ? 1 : 2, r == null ? 0 : r[0], hits != null && hits > 0 ? 1 : 0);
+            }
+            report.send();
+        }
         // Revanche: Klick = automatisch für dieselbe Map in der nächsten Lobby stimmen
         if (plugin.getConfig().getBoolean("rematch.enabled", true)) {
             Component rm = Msg.prefixed("<mut>Nochmal auf <txt>" + Msg.esc(map.name()) + "<mut>? ")
