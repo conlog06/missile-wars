@@ -152,7 +152,7 @@ public final class MissileWarsPlugin extends JavaPlugin {
         {
             event.registrar().register("mw", "Missile Wars", List.of("missilewars", "missiles"), cmd);
             // Kurzbefehle ohne /mw (in der config unter shortcuts abschaltbar/erweiterbar)
-            if (getConfig().getBoolean("shortcuts.enabled", true)) {
+            if (getConfig().getBoolean("shortcuts.enabled", true) && !de.crafterteam.missilewars.util.TurnierHook.shared()) {
                 for (String s : getConfig().getStringList("shortcuts.commands")) {
                     String name = s.toLowerCase(Locale.ROOT).trim();
                     if (name.isEmpty() || name.equals("mw")) continue;

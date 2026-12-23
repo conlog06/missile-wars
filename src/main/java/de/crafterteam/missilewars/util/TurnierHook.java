@@ -20,6 +20,45 @@ public final class TurnierHook {
         return turnier != null && turnier.isEnabled() ? turnier.getClass().getClassLoader() : null;
     }
 
+    private static Boolean shared;
+
+    /**
+     * Gemeinsamer Server: Das Turnier-Plugin läuft hier als Host und hat "shared-server: true".
+     * Dann übernimmt dieses Plugin beim Betreten des Servers keine Spieler – sie kommen nur über das Turnier
+     * oder den Beitritts-Befehl ins Spiel. Auf einem eigenen Server ändert sich nichts.
+     * Liest die config.yml des Turnier-Plugins direkt, damit die Antwort schon beim Start feststeht.
+     */
+    public static boolean shared() {
+        if (shared != null) return shared;
+        boolean result = false;
+        try {
+            Plugin turnier = Bukkit.getPluginManager().getPlugin("Turnier");
+            if (turnier != null) {
+                java.io.File file = new java.io.File(turnier.getDataFolder(), "config.yml");
+                if (file.isFile()) {
+                    org.bukkit.configuration.file.YamlConfiguration cfg = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file);
+                    result = cfg.getBoolean("shared-server", false) && !"game".equalsIgnoreCase(cfg.getString("role", "host"));
+                }
+            }
+        } catch (RuntimeException e) {
+            result = false;
+        }
+        shared = result;
+        return result;
+    }
+
+    /** Gemeinsamer Server: Spieler zurück in die Turnier-Lobby bringen. @return false, wenn das Turnier-Plugin fehlt */
+    public static boolean toLobby(org.bukkit.entity.Player player) {
+        ClassLoader cl = loader();
+        if (cl == null) return false;
+        try {
+            cl.loadClass("de.crafterteam.turnier.api.TurnierAPI").getMethod("toLobby", org.bukkit.entity.Player.class).invoke(null, player);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** Steht auf diesem Server gerade ein Turnierspiel an? */
     public static boolean active() {
         ClassLoader cl = loader();

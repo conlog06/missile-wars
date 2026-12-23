@@ -38,11 +38,13 @@ public final class ServerMode implements Listener {
     }
 
     public boolean serverMode() {
-        return plugin.getConfig().getBoolean("server-mode.enabled", false);
+        // gemeinsamer Server mit dem Turnier-Plugin: nie als reiner Spielmodus-Server auftreten
+        return plugin.getConfig().getBoolean("server-mode.enabled", false) && !de.crafterteam.missilewars.util.TurnierHook.shared();
     }
 
     /** Automatisch beitreten: Spielmodus-Server oder Einzelspiel mit auto-join. */
     public boolean autoJoin() {
+        if (de.crafterteam.missilewars.util.TurnierHook.shared()) return false;
         return serverMode() || (plugin.games().singleGame() && plugin.getConfig().getBoolean("single-game.auto-join", true));
     }
 
@@ -98,7 +100,7 @@ public final class ServerMode implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onJoinMessage(PlayerJoinEvent e) {
-        if (!plugin.getConfig().getBoolean("join-messages.enabled", true)) return;
+        if (!plugin.getConfig().getBoolean("join-messages.enabled", true) || de.crafterteam.missilewars.util.TurnierHook.shared()) return;
         Player p = e.getPlayer();
         boolean first = !p.hasPlayedBefore();
         String tpl = first ? plugin.getConfig().getString("join-messages.first-join",
@@ -139,7 +141,7 @@ public final class ServerMode implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onQuitMessage(PlayerQuitEvent e) {
         java.util.List<Player> to = quitAudience.remove(e.getPlayer().getUniqueId());
-        if (!plugin.getConfig().getBoolean("join-messages.enabled", true)) return;
+        if (!plugin.getConfig().getBoolean("join-messages.enabled", true) || de.crafterteam.missilewars.util.TurnierHook.shared()) return;
         e.quitMessage(null);
         String tpl = plugin.getConfig().getString("join-messages.quit", "<dim>[<bad>-</bad>]</dim> {rank}<txt>{player}");
         if (tpl == null || tpl.isBlank()) return;
