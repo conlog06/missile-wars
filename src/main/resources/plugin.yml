@@ -3,7 +3,7 @@ version: ${project.version}
 main: de.crafterteam.missilewars.MissileWarsPlugin
 api-version: '26.3'
 author: Constantin
-softdepend: [LuckPerms, PlaceholderAPI]
+softdepend: [LuckPerms, PlaceholderAPI, Turnier]
 # MySQL-Treiber wird von Paper beim ersten Start automatisch geladen (nur für storage.type: mysql nötig)
 libraries:
   - com.mysql:mysql-connector-j:9.1.0

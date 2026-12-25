@@ -47,6 +47,49 @@ public final class TurnierHook {
         return result;
     }
 
+    /**
+     * Gemeinsamer Server: MySQL-Zugangsdaten aus der config.yml des Turnier-Plugins übernehmen, damit sie nur an
+     * einer Stelle stehen. Gilt nur im Speicher – die eigene config.yml bleibt unverändert.
+     * @param section Abschnitt dieses Plugins mit host, port, database, user, password (z. B. "mysql")
+     * @return true, wenn die Daten übernommen wurden
+     */
+    public static boolean mysql(org.bukkit.configuration.file.FileConfiguration config, String section) {
+        if (!shared()) return false;
+        try {
+            Plugin turnier = Bukkit.getPluginManager().getPlugin("Turnier");
+            java.io.File file = new java.io.File(turnier.getDataFolder(), "config.yml");
+            org.bukkit.configuration.file.YamlConfiguration cfg = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file);
+            if (!cfg.getBoolean("shared-mysql", true) || !"mysql".equalsIgnoreCase(cfg.getString("storage.type", "sqlite"))) return false;
+            for (String key : new String[]{"host", "port", "database", "user", "password"})
+                config.set(section + "." + key, cfg.get("storage.mysql." + key));
+            return true;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static boolean api(String method, org.bukkit.entity.Player player) {
+        ClassLoader cl = loader();
+        if (cl == null) return false;
+        try {
+            Class<?> api = cl.loadClass("de.crafterteam.turnier.api.TurnierAPI");
+            Object value = player == null ? api.getMethod(method).invoke(null) : api.getMethod(method, org.bukkit.entity.Player.class).invoke(null, player);
+            return Boolean.TRUE.equals(value);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** Gemeinsamer Server: Das Turnier-Plugin liefert ein zusammengeführtes Ressourcenpaket aus – dann kein eigenes senden. */
+    public static boolean sharedPack() {
+        return shared() && api("sharedPack", null);
+    }
+
+    /** Hat der Spieler das gemeinsame Ressourcenpaket des Turnier-Plugins geladen? */
+    public static boolean sharedPack(org.bukkit.entity.Player player) {
+        return shared() && api("hasSharedPack", player);
+    }
+
     /** Gemeinsamer Server: Spieler zurück in die Turnier-Lobby bringen. @return false, wenn das Turnier-Plugin fehlt */
     public static boolean toLobby(org.bukkit.entity.Player player) {
         ClassLoader cl = loader();

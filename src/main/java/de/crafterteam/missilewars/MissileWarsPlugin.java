@@ -41,6 +41,9 @@ public final class MissileWarsPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        // gemeinsamer Server: MySQL-Zugangsdaten aus der Turnier-Config übernehmen (stehen dann nur an einer Stelle)
+        if (de.crafterteam.missilewars.util.TurnierHook.mysql(getConfig(), "storage.mysql")) getConfig().set("storage.type", "mysql");
+        de.crafterteam.missilewars.util.TurnierHook.mysql(getConfig(), "lobbysystem.mysql");
         // Migration alter Configs (vor 2.1): Item-Intervall auf 20 s
         int cfgVersion = getConfig().isSet("config-version") ? getConfig().getInt("config-version") : 2;
         if (cfgVersion < 3) {
