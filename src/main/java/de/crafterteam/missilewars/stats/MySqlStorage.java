@@ -31,7 +31,7 @@ final class MySqlStorage {
         int port = c.getInt("port", 3306);
         String db = c.getString("database", "missilewars");
         String props = c.getString("properties", "useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8");
-        this.url = "jdbc:mysql://" + host + ":" + port + "/" + db + (props == null || props.isBlank() ? "" : "?" + props);
+        this.url = "jdbc:mysql://" + host + ":" + port + "/" + db + (props == null || props.isBlank() ? "?connectTimeout=5000" : "?" + props + (props.contains("connectTimeout") ? "" : "&connectTimeout=5000"));
         this.user = c.getString("user", "root");
         this.password = c.getString("password", "");
         String prefix = c.getString("table-prefix", "mw_");
@@ -46,6 +46,10 @@ final class MySqlStorage {
 
     private synchronized Connection conn() throws SQLException {
         if (connection == null || connection.isClosed() || !connection.isValid(2)) {
+            if (connection != null) try {
+                connection.close();   // kaputte Verbindung freigeben, sonst sammeln sie sich an
+            } catch (SQLException ignored) {
+            }
             connection = DriverManager.getConnection(url, user, password);
         }
         return connection;

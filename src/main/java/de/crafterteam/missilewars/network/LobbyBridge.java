@@ -91,7 +91,7 @@ public final class LobbyBridge {
         if (m == null) m = c.createSection("mysql");
         String props = m.getString("properties", "useSSL=false&allowPublicKeyRetrieval=true&characterEncoding=utf8");
         url = "jdbc:mysql://" + m.getString("host", "localhost") + ":" + m.getInt("port", 3306) + "/"
-                + m.getString("database", "lobby") + (props == null || props.isBlank() ? "" : "?" + props);
+                + m.getString("database", "lobby") + (props == null || props.isBlank() ? "?connectTimeout=5000" : "?" + props + (props.contains("connectTimeout") ? "" : "&connectTimeout=5000"));
         user = m.getString("user", "root");
         password = m.getString("password", "");
         try {
@@ -433,7 +433,7 @@ public final class LobbyBridge {
         db.execute(() -> {
             try {
                 task.run(conn());
-            } catch (SQLException e) {
+            } catch (SQLException | RuntimeException e) {
                 plugin.getLogger().log(Level.WARNING, "LobbySystem-Integration: " + e.getMessage());
             }
         });
@@ -441,6 +441,10 @@ public final class LobbyBridge {
 
     private Connection conn() throws SQLException {
         if (connection == null || connection.isClosed() || !connection.isValid(2)) {
+            if (connection != null) try {
+                connection.close();   // kaputte Verbindung freigeben, sonst sammeln sie sich an
+            } catch (SQLException ignored) {
+            }
             connection = DriverManager.getConnection(url, user, password);
         }
         return connection;
